@@ -1,0 +1,198 @@
+"use client";
+// Dashboard: the four top cards, the weekly dial, this week's purchases,
+// and the four charts. Warns inline when spend passes 80% of the week.
+
+import { useMemo, useState } from "react";
+import { Plus } from "lucide-react";
+import { AppShell } from "@/components/AppShell";
+import { Loading } from "@/components/Loading";
+import { Onboarding } from "@/components/Onboarding";
+import { StatCard } from "@/components/StatCard";
+import { WeeklyDial } from "@/components/WeeklyDial";
+import { TransactionForm } from "@/components/TransactionForm";
+import { TransactionList } from "@/components/TransactionList";
+import { Card, CardLabel } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import {
+  BurnRateChart, CategoryPieChart, GoalGrowthChart, WeeklySpendChart,
+} from "@/components/charts";
+import { useWallet } from "@/hooks/useWallet";
+import { burnRateSeries } from "@/lib/budget";
+import { usd } from "@/lib/utils";
+import { CATEGORIES, type Category, type Transaction } from "@/lib/types";
+import { format, parseISO } from "date-fns";
+
+export default function DashboardPage() {
+  const wallet = useWallet();
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<Transaction | null>(null);
+
+  const { semester, week, transactions, goals, contributions, derived, loading } = wallet;
+
+  const weekTxs = useMemo(() => {
+    if (!week) return [];
+    return transactions.filter(
+      (t) => t.occurred_on >= week.start_date && t.occurred_on <= week.end_date
+    );
+  }, [transactions, week]);
+
+  const weeklyChart = useMemo(
+    () =>
+      wallet.weeks.map((w) => ({
+        label: `W${w.week_index + 1}`,
+        spent:
+          w.status === "closed"
+            ? Number(w.spent)
+            : transactions
+                .filter((t) => t.occurred_on >= w.start_date && t.occurred_on <= w.end_date)
+                .reduce((s, t) => s + Number(t.amount), 0),
+        budget: Number(w.budget),
+      })),
+    [wallet.weeks, transactions]
+  );
+
+  const categoryChart = useMemo(() => {
+    const totals = new Map<Category, number>();
+    for (const t of transactions)
+      totals.set(t.category, (totals.get(t.category) ?? 0) + Number(t.amount));
+    return CATEGORIES.filter((c) => totals.has(c)).map((c) => ({
+      category: c, total: totals.get(c)!,
+    }));
+  }, [transactions]);
+
+  const goalChart = useMemo(() => {
+    let running = 0;
+    return contributions.map((c) => {
+      running += Number(c.amount);
+      return { label: format(parseISO(c.created_at), "MMM d"), total: running };
+    });
+  }, [contributions]);
+
+  const burnChart = useMemo(
+    () => (semester ? burnRateSeries(semester, transactions) : []),
+    [semester, transactions]
+  );
+
+  const defaultGoal = goals.find((g) => g.id === semester?.default_goal_id) ?? null;
+
+  if (loading) return <AppShell><Loading /></AppShell>;
+  if (!semester) return <AppShell><Onboarding wallet={wallet} /></AppShell>;
+
+  const d = derived!;
+  const nearLimit = d.weekBudget > 0 && d.spentThisWeek / d.weekBudget >= 0.8 && d.remainingThisWeek >= 0;
+  const overBudget = d.remainingThisWeek < 0;
+
+  return (
+    <AppShell>
+      <header className="mb-6 flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">{semester.name}</h1>
+          <p className="text-sm text-ink-dim">
+            Week {(week?.week_index ?? 0) + 1} of {semester.length_weeks}
+          </p>
+        </div>
+        <Button onClick={() => setFormOpen(true)}>
+          <Plus size={16} /> Add purchase
+        </Button>
+      </header>
+
+      {(nearLimit || overBudget) && (
+        <div
+          role="status"
+          className={`mb-4 animate-rise rounded-xl px-4 py-3 text-sm font-medium ${
+            overBudget ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"
+          }`}
+        >
+          {overBudget
+            ? `You're ${usd(-d.remainingThisWeek)} over this week. Overspend comes out of the semester total.`
+            : `Heads up — you've used ${Math.round((d.spentThisWeek / d.weekBudget) * 100)}% of this week's budget.`}
+        </div>
+      )}
+
+      {/* Top cards */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatCard label="Weekly budget" value={usd(d.weekBudget)} sub={`${usd(semester.total_budget)} ÷ ${semester.length_weeks} weeks`} />
+        <StatCard
+          label="Remaining this week"
+          value={usd(d.remainingThisWeek)}
+          tone={overBudget ? "bad" : nearLimit ? "warn" : "good"}
+          sub={`${usd(d.spentThisWeek)} spent`}
+        />
+        <StatCard label="Semester remaining" value={usd(d.semesterRemaining)} sub={`of ${usd(semester.total_budget)}`} />
+        <StatCard
+          label={defaultGoal ? `${defaultGoal.emoji} ${defaultGoal.name}` : "Goal progress"}
+          value={defaultGoal ? usd(Number(defaultGoal.current_amount)) : "—"}
+          sub={defaultGoal ? `of ${usd(Number(defaultGoal.target_amount))}` : "Pick a goal in Goals"}
+          tone="good"
+        />
+      </div>
+
+      {/* Dial + this week */}
+      <div className="mt-4 grid gap-4 lg:grid-cols-5">
+        <Card className="flex animate-rise flex-col items-center justify-center py-8 lg:col-span-2">
+          <WeeklyDial budget={d.weekBudget} spent={d.spentThisWeek} />
+          {defaultGoal && (
+            <p className="mt-4 text-center text-xs text-ink-dim">
+              Sunday night, what's left rolls into {defaultGoal.emoji} {defaultGoal.name}
+            </p>
+          )}
+        </Card>
+        <Card className="animate-rise lg:col-span-3">
+          <CardLabel>This week's purchases</CardLabel>
+          <TransactionList
+            transactions={weekTxs}
+            onDelete={wallet.deleteTransaction}
+            onEdit={(t) => setEditing(t)}
+          />
+        </Card>
+      </div>
+
+      {/* Charts */}
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <Card className="animate-rise">
+          <CardLabel>Weekly spending</CardLabel>
+          <div className="mt-3"><WeeklySpendChart data={weeklyChart} /></div>
+        </Card>
+        <Card className="animate-rise">
+          <CardLabel>Spending by category</CardLabel>
+          <div className="mt-3"><CategoryPieChart data={categoryChart} /></div>
+        </Card>
+        <Card className="animate-rise">
+          <CardLabel>Goal growth</CardLabel>
+          <div className="mt-3">
+            {goalChart.length > 0
+              ? <GoalGrowthChart data={goalChart} />
+              : <p className="py-16 text-center text-sm text-ink-dim">Grows every Sunday you finish under budget.</p>}
+          </div>
+        </Card>
+        <Card className="animate-rise">
+          <CardLabel>Semester burn rate</CardLabel>
+          <div className="mt-3"><BurnRateChart data={burnChart} /></div>
+        </Card>
+      </div>
+
+      {defaultGoal && (
+        <Card className="mt-4 animate-rise">
+          <div className="flex items-center justify-between">
+            <CardLabel>{defaultGoal.emoji} {defaultGoal.name}</CardLabel>
+            <span className="tnum text-xs text-ink-dim">
+              {usd(Number(defaultGoal.current_amount))} / {usd(Number(defaultGoal.target_amount))}
+            </span>
+          </div>
+          <div className="mt-3">
+            <Progress value={Number(defaultGoal.current_amount)} max={Number(defaultGoal.target_amount)} />
+          </div>
+        </Card>
+      )}
+
+      <TransactionForm open={formOpen} onClose={() => setFormOpen(false)} onSubmit={wallet.addTransaction} />
+      <TransactionForm
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        initial={editing}
+        onSubmit={async (patch) => { if (editing) await wallet.updateTransaction(editing.id, patch); }}
+      />
+    </AppShell>
+  );
+}
