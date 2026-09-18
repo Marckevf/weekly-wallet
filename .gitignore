@@ -1,0 +1,15 @@
+# Dependencies
+node_modules
+
+# Build output
+.next
+out
+*.tsbuildinfo
+
+# Environment (.env.example is committed as the template)
+.env
+.env.local
+.env*.local
+
+# macOS
+.DS_Store
