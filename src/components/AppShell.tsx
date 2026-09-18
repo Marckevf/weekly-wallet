@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  CalendarDays, ChartPie, LayoutGrid, ListOrdered, Settings, Target, LogOut, Moon, Sun,
+  CalendarDays, ChartPie, History, LayoutGrid, ListOrdered, Settings, Target, LogOut, Moon, Sun,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutGrid },
   { href: "/transactions", label: "Transactions", icon: ListOrdered },
+  { href: "/history", label: "History", icon: History },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/goals", label: "Goals", icon: Target },
   { href: "/stats", label: "Statistics", icon: ChartPie },

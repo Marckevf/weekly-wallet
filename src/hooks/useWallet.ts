@@ -89,6 +89,17 @@ export function useWallet() {
     };
   }, [state]);
 
+  // Reconciles a closed week if the given date falls inside one — safe no-op
+  // otherwise. Called after any transaction change so goal balances stay
+  // accurate even for backdated purchases.
+  const reconcileIfClosed = useCallback(async (occurredOn: string) => {
+    if (!state.semester) return;
+    await supabase.rpc("reconcile_week_for_date", {
+      p_semester: state.semester.id,
+      p_date: occurredOn,
+    });
+  }, [state.semester, supabase]);
+
   // ---------- mutations ----------
   const addTransaction = useCallback(async (t: {
     amount: number; category: Category; merchant: string;
@@ -100,21 +111,28 @@ export function useWallet() {
     await supabase.from("transactions").insert({
       ...t, user_id: user!.id, semester_id: semester.id,
     });
+    await reconcileIfClosed(t.occurred_on);
     await refresh();
-  }, [state, supabase, refresh]);
+  }, [state, supabase, refresh, reconcileIfClosed]);
 
   const deleteTransaction = useCallback(async (id: string) => {
+    const tx = state.transactions.find((t) => t.id === id);
     await supabase.from("transactions").delete().eq("id", id);
+    if (tx) await reconcileIfClosed(tx.occurred_on);
     await refresh();
-  }, [supabase, refresh]);
+  }, [state.transactions, supabase, refresh, reconcileIfClosed]);
 
   const updateTransaction = useCallback(async (id: string, patch: {
     amount?: number; category?: Category; merchant?: string;
     notes?: string; occurred_on?: string;
   }) => {
+    const before = state.transactions.find((t) => t.id === id);
     await supabase.from("transactions").update(patch).eq("id", id);
+    // Reconcile both the old week and the new week (in case date changed).
+    if (before) await reconcileIfClosed(before.occurred_on);
+    if (patch.occurred_on) await reconcileIfClosed(patch.occurred_on);
     await refresh();
-  }, [supabase, refresh]);
+  }, [state.transactions, supabase, refresh, reconcileIfClosed]);
 
   const addGoal = useCallback(async (g: { name: string; emoji: string; target_amount: number }) => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -163,8 +181,12 @@ export function useWallet() {
 
   const updateWeekBudget = useCallback(async (weekId: string, budget: number) => {
     await supabase.from("weeks").update({ budget }).eq("id", weekId);
+    const wk = state.weeks.find((w) => w.id === weekId);
+    if (wk && wk.status === "closed") {
+      await supabase.rpc("reconcile_closed_week", { p_week: weekId });
+    }
     await refresh();
-  }, [supabase, refresh]);
+  }, [state.weeks, supabase, refresh]);
 
   const addRecurring = useCallback(async (r: {
     name: string; amount: number; category: Category; day_of_week: number;
