@@ -82,6 +82,10 @@ export default function DashboardPage() {
   const d = derived!;
   const nearLimit = d.weekBudget > 0 && d.spentThisWeek / d.weekBudget >= 0.8 && d.remainingThisWeek >= 0;
   const overBudget = d.remainingThisWeek < 0;
+  // The shrink only lands if a later week exists to absorb it — on the final
+  // week the overspend just goes unabsorbed, so don't promise otherwise.
+  const shrinksNextWeek =
+    semester.rollover_overspend && (week?.week_index ?? 0) + 1 < semester.length_weeks;
 
   return (
     <AppShell>
@@ -105,7 +109,7 @@ export default function DashboardPage() {
           }`}
         >
           {overBudget
-            ? semester.rollover_overspend
+            ? shrinksNextWeek
               ? `You're ${usd(-d.remainingThisWeek)} over this week. Next week's budget will shrink by the same amount when this week closes.`
               : `You're ${usd(-d.remainingThisWeek)} over this week. Overspend comes out of the semester total.`
             : `Heads up — you've used ${Math.round((d.spentThisWeek / d.weekBudget) * 100)}% of this week's budget.`}
