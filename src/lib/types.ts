@@ -24,6 +24,7 @@ export interface Semester {
   length_weeks: number;
   default_goal_id: string | null;
   is_active: boolean;
+  rollover_overspend: boolean;
 }
 
 export interface Week {

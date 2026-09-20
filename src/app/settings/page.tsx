@@ -87,6 +87,38 @@ export default function SettingsPage() {
         </Card>
 
         <Card className="animate-rise">
+          <CardLabel>Discipline mode</CardLabel>
+          <p className="mt-1 text-xs text-ink-dim">
+            When on, any week you overspend shrinks next week's budget by the same
+            amount. Underspending still goes to your goal.
+          </p>
+          <div className="mt-3 flex items-center justify-between rounded-xl bg-surface-2 p-3">
+            <div>
+              <p className="text-sm font-medium">Roll overspend forward</p>
+              <p className="text-xs text-ink-dim">
+                {semester.rollover_overspend
+                  ? "On — a $30 overspend means next week starts at $70."
+                  : "Off — every week starts at the full weekly budget."}
+              </p>
+            </div>
+            <button
+              role="switch"
+              aria-checked={semester.rollover_overspend}
+              onClick={() => wallet.updateSemester({ rollover_overspend: !semester.rollover_overspend })}
+              className={`relative h-7 w-12 rounded-full transition-colors ${
+                semester.rollover_overspend ? "bg-accent" : "bg-line"
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 h-6 w-6 rounded-full bg-white transition-transform ${
+                  semester.rollover_overspend ? "translate-x-5" : "translate-x-0.5"
+                }`}
+              />
+            </button>
+          </div>
+        </Card>
+
+        <Card className="animate-rise">
           <CardLabel>Custom weekly budgets</CardLabel>
           <p className="mt-1 text-xs text-ink-dim">
             Override any open week — spring break, finals, whatever the week calls for.
