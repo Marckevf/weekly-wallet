@@ -6,9 +6,13 @@ Weekly Wallet is a discretionary budget tracker built for a school semester. You
 
 ## Screenshots
 
-_Coming soon: dashboard, weekly dial, goals, statistics, history._
+All screenshots use mock data.
 
-<!-- ![Dashboard](docs/dashboard.png) -->
+![Dashboard: weekly budget dial, spend, savings and recent transactions](docs/dashboard.svg)
+
+![Goals: savings goals funded by weekly leftovers](docs/goals.svg)
+
+![Statistics: weekly spend against budget, plus category breakdown](docs/stats.svg)
 
 ## Stack
 
@@ -46,6 +50,23 @@ Other lazy server-side jobs: `ensure_current_week()` creates the current week's 
    ```
 
    Open http://localhost:3000, create an account, and the onboarding walks you through your first semester.
+
+## Deploy your own
+
+You can run your own copy entirely on free tiers.
+
+1. **Fork** this repo.
+2. **Create a free Supabase project** at [supabase.com](https://supabase.com).
+3. In the Supabase SQL editor, run these files from `supabase/` in order:
+   1. `schema.sql`
+   2. `history-patch.sql`
+4. **Create a free Vercel project** at [vercel.com](https://vercel.com) and import your fork.
+5. In the Vercel project settings, add these environment variables (values are under Supabase, Project Settings, API):
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+6. Deploy. In Supabase, under Authentication, URL Configuration, set the site URL to your Vercel domain.
+
+Supabase and Vercel both have free tiers that cover a personal app like this, so hosting costs nothing.
 
 ## Project layout
 

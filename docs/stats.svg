@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Inter,Helvetica,Arial,sans-serif" role="img" aria-label="Weekly Wallet statistics mockup">
+<rect width="900" height="560" rx="14" fill="#0A0A0C"/>
+<rect width="190" height="560" rx="14" fill="#16161A"/><rect x="176" width="14" height="560" fill="#16161A"/>
+<line x1="190" y1="0" x2="190" y2="560" stroke="#2C2C32"/>
+<text x="24" y="42" fill="#F0F0F3" font-size="17" font-weight="700">Weekly Wallet</text>
+<circle cx="30" cy="80" r="4" fill="#2C2C32"/><text x="46" y="84" fill="#8E8E96" font-size="13">Dashboard</text>
+<circle cx="30" cy="118" r="4" fill="#2C2C32"/><text x="46" y="122" fill="#8E8E96" font-size="13">Transactions</text>
+<circle cx="30" cy="156" r="4" fill="#2C2C32"/><text x="46" y="160" fill="#8E8E96" font-size="13">Goals</text>
+<rect x="12" y="178" width="166" height="32" rx="9" fill="#202026"/><circle cx="30" cy="194" r="4" fill="#30D158"/><text x="46" y="198" fill="#F0F0F3" font-size="13" font-weight="600">Statistics</text>
+<circle cx="30" cy="232" r="4" fill="#2C2C32"/><text x="46" y="236" fill="#8E8E96" font-size="13">Calendar</text>
+<circle cx="30" cy="270" r="4" fill="#2C2C32"/><text x="46" y="274" fill="#8E8E96" font-size="13">History</text>
+<circle cx="30" cy="308" r="4" fill="#2C2C32"/><text x="46" y="312" fill="#8E8E96" font-size="13">Settings</text>
+<text x="222" y="48" fill="#F0F0F3" font-size="22" font-weight="700">Statistics</text><text x="222" y="68" fill="#8E8E96" font-size="12">Weekly spend vs. budget</text>
+<rect x="222" y="90" width="666" height="300" rx="16" fill="#16161A" stroke="#2C2C32"/>
+<line x1="250" y1="170" x2="870" y2="170" stroke="#FF9F0A" stroke-dasharray="5 4"/><text x="866" y="162" text-anchor="end" fill="#FF9F0A" font-size="11">Budget $93.75</text>
+<line x1="250" y1="360" x2="870" y2="360" stroke="#2C2C32"/>
+<rect x="266" y="230" width="56" height="130" rx="6" fill="#30D158"/><text x="294" y="380" text-anchor="middle" fill="#8E8E96" font-size="11">W1</text>
+<rect x="366" y="161" width="56" height="199" rx="6" fill="#FF453A"/><text x="394" y="380" text-anchor="middle" fill="#8E8E96" font-size="11">W2</text>
+<rect x="466" y="279" width="56" height="81" rx="6" fill="#30D158"/><text x="494" y="380" text-anchor="middle" fill="#8E8E96" font-size="11">W3</text>
+<rect x="566" y="206" width="56" height="154" rx="6" fill="#30D158"/><text x="594" y="380" text-anchor="middle" fill="#8E8E96" font-size="11">W4</text>
+<rect x="666" y="133" width="56" height="227" rx="6" fill="#FF453A"/><text x="694" y="380" text-anchor="middle" fill="#8E8E96" font-size="11">W5</text>
+<rect x="766" y="244" width="56" height="116" rx="6" fill="#30D158"/><text x="794" y="380" text-anchor="middle" fill="#8E8E96" font-size="11">W6</text>
+<rect x="222" y="408" width="666" height="126" rx="16" fill="#16161A" stroke="#2C2C32"/><text x="242" y="434" fill="#8E8E96" font-size="11" letter-spacing="1">BY CATEGORY</text>
+<rect x="242" y="450" width="234" height="16" rx="4" fill="#FF9F0A"/><text x="242" y="490" fill="#F0F0F3" font-size="12">Food <tspan fill="#8E8E96">38%</tspan></text>
+<rect x="479" y="450" width="166" height="16" rx="4" fill="#0A84FF"/><text x="479" y="490" fill="#F0F0F3" font-size="12">School <tspan fill="#8E8E96">27%</tspan></text>
+<rect x="648" y="450" width="90" height="16" rx="4" fill="#BF5AF2"/><text x="648" y="490" fill="#F0F0F3" font-size="12">Transit <tspan fill="#8E8E96">15%</tspan></text>
+<rect x="741" y="450" width="122" height="16" rx="4" fill="#FF375F"/><text x="741" y="490" fill="#F0F0F3" font-size="12">Fun <tspan fill="#8E8E96">20%</tspan></text>
+<text x="890" y="548" text-anchor="end" fill="#555560" font-size="10">Mock data for illustration</text>
+</svg>
