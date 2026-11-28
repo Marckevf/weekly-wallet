@@ -27,7 +27,7 @@ The semester budget is split evenly across its weeks (for example $1,500 over 16
 
 **Weekly rollover.** On every load the app calls the Postgres function `close_due_weeks()`. The first visit after a Sunday closes the finished week. It snapshots the spend, computes `leftover = max(budget - spent, 0)`, records a goal contribution and bumps the goal balance. This all happens inside one database function, so it can't half-apply. For a rollover at midnight regardless of visits, enable `pg_cron` and use the schedule snippet at the bottom of `supabase/schema.sql`.
 
-**Discipline mode (optional).** When on, overspending a week shrinks the next week's budget by the same amount. Underspending still goes to your goal.
+**Discipline mode (optional).** When on, overspending a week shrinks the next week's budget by the same amount, down to a floor of $0. It does nothing in the last week of a semester, and underspending still goes to your goal. It needs `supabase/rollover-patch.sql`.
 
 **Editing the past.** Changing or deleting a transaction in a closed week reconciles that week's leftover and the goal balance.
 
@@ -60,6 +60,7 @@ You can run your own copy entirely on free tiers.
 3. In the Supabase SQL editor, run these files from `supabase/` in order:
    1. `schema.sql`
    2. `history-patch.sql`
+   3. `rollover-patch.sql`
 4. **Create a free Vercel project** at [vercel.com](https://vercel.com) and import your fork.
 5. In the Vercel project settings, add these environment variables (values are under Supabase, Project Settings, API):
    - `NEXT_PUBLIC_SUPABASE_URL`
