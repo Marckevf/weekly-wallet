@@ -1,84 +1,62 @@
 # Weekly Wallet
 
-A weekly discretionary budget tracker for semesters. Set a semester budget,
-spend against an automatic weekly slice, and every Sunday night whatever's
-left rolls into a savings goal — a Europe trip, investing, an emergency fund.
+**Live:** https://weekly-wallet-ecru.vercel.app
+
+Weekly Wallet is a discretionary budget tracker built for a school semester. You set a semester budget, it carves out an automatic weekly allowance, and every Sunday night whatever you didn't spend rolls into a savings goal such as a trip, investing, or an emergency fund. It's a full-stack Next.js app backed by Supabase, with per-user data protected by row-level security.
+
+## Screenshots
+
+_Coming soon: dashboard, weekly dial, goals, statistics, history._
+
+<!-- ![Dashboard](docs/dashboard.png) -->
 
 ## Stack
 
-Next.js 14 (App Router) · React 18 · TypeScript · Tailwind CSS ·
-shadcn-style components · Supabase (Postgres + Auth + RLS) · Recharts
+- Next.js 14 (App Router), React 18, TypeScript
+- Tailwind CSS with shadcn-style components, Recharts
+- Supabase: Postgres, Auth, row-level security, SQL functions
+- Deployed on Vercel
 
-## Setup
+## How it works
 
-1. **Create a Supabase project** at supabase.com, then open the SQL editor
-   and run `supabase/schema.sql` in full. It creates the tables, row-level
-   security policies, and the three server-side functions the app calls:
-   - `close_due_weeks()` — closes finished weeks and moves leftovers into
-     the default goal
-   - `ensure_current_week()` — lazily creates the week row for today
-   - `apply_recurring()` — posts due recurring expenses
+The semester budget is split evenly across its weeks (for example $1,500 over 16 weeks is $93.75 a week). Weeks run Monday to Sunday.
 
-2. **Configure env vars**
+**Weekly rollover.** On every load the app calls the Postgres function `close_due_weeks()`. The first visit after a Sunday closes the finished week. It snapshots the spend, computes `leftover = max(budget - spent, 0)`, records a goal contribution and bumps the goal balance. This all happens inside one database function, so it can't half-apply. For a rollover at midnight regardless of visits, enable `pg_cron` and use the schedule snippet at the bottom of `supabase/schema.sql`.
+
+**Discipline mode (optional).** When on, overspending a week shrinks the next week's budget by the same amount. Underspending still goes to your goal.
+
+**Editing the past.** Changing or deleting a transaction in a closed week reconciles that week's leftover and the goal balance.
+
+Other lazy server-side jobs: `ensure_current_week()` creates the current week's row, and `apply_recurring()` posts due recurring expenses.
+
+## Local setup
+
+1. Create a project at [supabase.com](https://supabase.com), then run `supabase/schema.sql` in the SQL editor.
+2. Copy the env template and fill in your project's URL and anon key (Project Settings, API):
 
    ```bash
    cp .env.example .env.local
    ```
 
-   Fill in `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   from Project Settings → API.
-
-3. **Install and run**
+3. Install and run:
 
    ```bash
    npm install
    npm run dev
    ```
 
-   Open http://localhost:3000, create an account, and the onboarding card
-   walks you through setting up your first semester ($1,500 / 16 weeks →
-   $93.75 a week).
+   Open http://localhost:3000, create an account, and the onboarding walks you through your first semester.
 
-## How the weekly reset works
-
-Weeks run Monday → Sunday. The app calls `close_due_weeks()` on every load,
-so the first visit after a Sunday closes the finished week: it snapshots the
-spend, computes `leftover = max(budget − spent, 0)`, writes a
-`goal_contributions` row, and bumps the goal's balance — all inside one
-Postgres function so it can't half-apply. If you want it to happen at
-midnight regardless of visits, enable the `pg_cron` extension and run the
-schedule snippet at the bottom of `schema.sql`.
-
-## Architecture
+## Project layout
 
 ```
-src/
-  app/            one folder per route; pages are thin — layout + composition
-  hooks/
-    useWallet.ts  the single data hook: loads state, runs lazy jobs, exposes
-                  typed mutations (pages never import supabase directly)
-    useStats.ts   pure derivations for the Statistics page
-  lib/
-    budget.ts     all budget math (weekly slices, burn rate, goal ETAs)
-    csv.ts        CSV export
-    types.ts      shared types + category palette
-    supabase/     browser + server clients (@supabase/ssr)
-  components/
-    ui/           small shadcn-style primitives (Card, Button, Dialog…)
-    charts/       Recharts wrappers that accept derived data only
-  middleware.ts   session refresh + auth redirect
-supabase/
-  schema.sql      tables, RLS, and the rollover/recurring functions
+src/app/          routes (thin pages: layout + composition)
+src/hooks/        useWallet (data + mutations), useStats (derivations)
+src/lib/          budget math, CSV export, types, Supabase clients
+src/components/   UI primitives, charts, shared components
+supabase/         schema.sql: tables, RLS, rollover and recurring functions
 ```
 
-Design tokens live as CSS variables in `globals.css` (graphite dark by
-default, light mode via the sidebar toggle), so the whole palette is
-swappable in one place. Money is always set in tabular numerals.
+## License
 
-## Notes
-
-- The "notifications" feature is an in-app banner at 80% of the weekly
-  budget and when over. Push notifications would need a service worker +
-  Supabase Edge Function; the schema already has everything they'd read.
-- Deleting a transaction from a *closed* week doesn't retroactively change
-  that week's archived leftover — by design, the archive is a snapshot.
+[MIT](LICENSE)
