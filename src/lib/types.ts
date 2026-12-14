@@ -76,3 +76,15 @@ export interface RecurringExpense {
   day_of_week: number;
   active: boolean;
 }
+
+// Queued by the iOS Shortcut via /api/quick-add; turned into a real
+// transaction once the user confirms the pre-filled form.
+export interface PendingQuickAdd {
+  id: string;
+  amount: number;
+  category: Category | null;
+  merchant: string;
+  notes: string;
+  occurred_on: string;
+  created_at: string;
+}

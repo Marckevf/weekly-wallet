@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { iso, mondayOf, spentInWeek } from "@/lib/budget";
 import type {
-  Category, Goal, GoalContribution, RecurringExpense,
+  Category, Goal, GoalContribution, PendingQuickAdd, RecurringExpense,
   Semester, Transaction, Week,
 } from "@/lib/types";
 
@@ -72,6 +72,27 @@ export function useWallet() {
   }, [supabase]);
 
   useEffect(() => { refresh(); }, [refresh]);
+
+  // Purchases queued by the iOS Shortcut. Kept outside `state` so refresh()
+  // doesn't clobber it. Re-checked when the app returns to the foreground,
+  // since iOS usually resumes a suspended PWA instead of reloading it.
+  const [pendingQuickAdd, setPendingQuickAdd] = useState<PendingQuickAdd | null>(null);
+
+  const checkPendingQuickAdd = useCallback(async () => {
+    const { data } = await supabase
+      .from("pending_quick_adds").select("*")
+      .order("created_at", { ascending: false }).limit(1);
+    setPendingQuickAdd((data?.[0] as PendingQuickAdd) ?? null);
+  }, [supabase]);
+
+  useEffect(() => {
+    checkPendingQuickAdd();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") checkPendingQuickAdd();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [checkPendingQuickAdd]);
 
   // ---------- derived ----------
   const derived = useMemo(() => {
@@ -209,6 +230,41 @@ export function useWallet() {
     await refresh();
   }, [supabase, refresh]);
 
+  // ---------- quick add (iOS Shortcut) ----------
+  // Logs the confirmed purchase, then drops the pending row it came from and
+  // surfaces the next one, if the Shortcut queued several.
+  const savePendingQuickAdd = useCallback(async (id: string, t: {
+    amount: number; category: Category; merchant: string;
+    notes: string; occurred_on: string;
+  }) => {
+    await addTransaction(t);
+    await supabase.from("pending_quick_adds").delete().eq("id", id);
+    await checkPendingQuickAdd();
+  }, [addTransaction, supabase, checkPendingQuickAdd]);
+
+  // Hides that row's form for now; it stays queued and comes back on the
+  // next full launch. Keyed by id because the form calls onClose right after
+  // a save, by which point pendingQuickAdd may already be the next row.
+  const [dismissedQuickAddId, setDismissedQuickAddId] = useState<string | null>(null);
+  const dismissPendingQuickAdd = useCallback((id: string) => setDismissedQuickAddId(id), []);
+
+  const getQuickAddToken = useCallback(async () => {
+    const { data } = await supabase.from("quick_add_tokens").select("created_at").maybeSingle();
+    return (data as { created_at: string } | null) ?? null;
+  }, [supabase]);
+
+  // Returns the new token in plain text — the only time it's ever visible.
+  const rotateQuickAddToken = useCallback(async () => {
+    const { data, error } = await supabase.rpc("rotate_quick_add_token");
+    if (error) throw error;
+    return data as string;
+  }, [supabase]);
+
+  const revokeQuickAddToken = useCallback(async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    await supabase.from("quick_add_tokens").delete().eq("user_id", user!.id);
+  }, [supabase]);
+
   // Ends the current semester (keeps history) so a new one can start.
   const endSemester = useCallback(async () => {
     if (!state.semester) return;
@@ -232,6 +288,9 @@ export function useWallet() {
     createSemester, updateSemester, updateWeekBudget,
     endSemester, deleteSemester,
     addRecurring, toggleRecurring, deleteRecurring,
+    pendingQuickAdd: pendingQuickAdd?.id === dismissedQuickAddId ? null : pendingQuickAdd,
+    savePendingQuickAdd, dismissPendingQuickAdd,
+    getQuickAddToken, rotateQuickAddToken, revokeQuickAddToken,
   };
 }
 

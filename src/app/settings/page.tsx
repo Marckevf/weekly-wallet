@@ -1,8 +1,9 @@
 "use client";
-// Semester settings (budget, length), custom weekly budgets, recurring expenses.
+// Semester settings (budget, length), custom weekly budgets, recurring expenses,
+// and the quick-add token for the iOS Shortcut.
 
-import { useState } from "react";
-import { Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, Copy, Plus } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Loading } from "@/components/Loading";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,20 @@ export default function SettingsPage() {
   const [recCat, setRecCat] = useState<Category>("Subscriptions");
   const [recDay, setRecDay] = useState("1");
 
+  // Quick-add token. `tokenCreated` is undefined while loading, null when none.
+  // `newToken` holds a freshly generated token — shown once, never refetched.
+  const [tokenCreated, setTokenCreated] = useState<string | null | undefined>(undefined);
+  const [newToken, setNewToken] = useState<string | null>(null);
+  const [copied, setCopied] = useState<"token" | "url" | null>(null);
+  const [tokenError, setTokenError] = useState<string | null>(null);
+  const [origin, setOrigin] = useState("");
+  const { getQuickAddToken } = wallet;
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+    getQuickAddToken().then((t) => setTokenCreated(t?.created_at ?? null));
+  }, [getQuickAddToken]);
+
   if (wallet.loading) return <AppShell><Loading /></AppShell>;
   if (!semester) return <AppShell><p className="text-sm text-ink-dim">Set up a semester on the dashboard first.</p></AppShell>;
 
@@ -46,6 +61,31 @@ export default function SettingsPage() {
       name: recName, amount: amt, category: recCat, day_of_week: parseInt(recDay),
     });
     setRecName(""); setRecAmount("");
+  };
+
+  const generateToken = async () => {
+    if (tokenCreated && !confirm("Generate a new token? Your Shortcut will stop working until you paste the new one in.")) return;
+    setTokenError(null);
+    try {
+      const token = await wallet.rotateQuickAddToken();
+      setNewToken(token);
+      setTokenCreated(new Date().toISOString());
+    } catch {
+      setTokenError("Couldn't generate a token. Has quick-add-patch.sql been run in Supabase?");
+    }
+  };
+
+  const revokeToken = async () => {
+    if (!confirm("Revoke this token? Your Shortcut will stop working.")) return;
+    await wallet.revokeQuickAddToken();
+    setNewToken(null);
+    setTokenCreated(null);
+  };
+
+  const copy = async (text: string, which: "token" | "url") => {
+    await navigator.clipboard.writeText(text);
+    setCopied(which);
+    setTimeout(() => setCopied(null), 2000);
   };
 
   return (
@@ -175,6 +215,52 @@ export default function SettingsPage() {
               </li>
             ))}
           </ul>
+        </Card>
+
+        <Card className="animate-rise lg:col-span-2">
+          <CardLabel>iOS Shortcut quick add</CardLabel>
+          <p className="mt-1 text-xs text-ink-dim">
+            Your Shortcut sends a purchase to this URL with your token, then opens the app —
+            the form pops up pre-filled. POST <span className="font-mono">user_token</span>,{" "}
+            <span className="font-mono">amount</span>, and optionally{" "}
+            <span className="font-mono">category</span>, <span className="font-mono">merchant</span>,{" "}
+            <span className="font-mono">notes</span>, <span className="font-mono">date</span>.
+          </p>
+          <div className="mt-3 flex items-center gap-2 rounded-xl bg-surface-2 p-3">
+            <code className="min-w-0 flex-1 truncate text-xs">{origin}/api/quick-add</code>
+            <Button variant="ghost" className="px-3 py-1 text-xs" onClick={() => copy(`${origin}/api/quick-add`, "url")}>
+              {copied === "url" ? <Check size={14} /> : <Copy size={14} />}
+            </Button>
+          </div>
+          {newToken && (
+            <div className="mt-3 rounded-xl bg-accent/10 p-3">
+              <p className="text-xs text-ink-dim">
+                Copy this into your Shortcut now — it won&apos;t be shown again.
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                <code className="min-w-0 flex-1 break-all text-xs">{newToken}</code>
+                <Button variant="ghost" className="px-3 py-1 text-xs" onClick={() => copy(newToken, "token")}>
+                  {copied === "token" ? <Check size={14} /> : <Copy size={14} />}
+                </Button>
+              </div>
+            </div>
+          )}
+          <p className="mt-3 text-xs text-ink-dim">
+            {tokenCreated === undefined
+              ? "Checking for a token…"
+              : tokenCreated
+                ? `Token active since ${new Date(tokenCreated).toLocaleDateString()}.`
+                : "No token yet."}
+          </p>
+          {tokenError && <p className="mt-2 text-xs text-danger">{tokenError}</p>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button onClick={generateToken} disabled={tokenCreated === undefined}>
+              {tokenCreated ? "Regenerate token" : "Generate token"}
+            </Button>
+            {tokenCreated && (
+              <Button variant="danger" onClick={revokeToken}>Revoke</Button>
+            )}
+          </div>
         </Card>
 
         <Card className="animate-rise lg:col-span-2">

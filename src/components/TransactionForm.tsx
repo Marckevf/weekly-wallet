@@ -18,12 +18,15 @@ export interface TransactionFormValues {
 }
 
 export function TransactionForm({
-  open, onClose, onSubmit, initial,
+  open, onClose, onSubmit, initial, title, submitLabel,
 }: {
   open: boolean;
   onClose: () => void;
   onSubmit: (t: TransactionFormValues) => Promise<void>;
   initial?: Transaction | null;
+  // Override the edit-mode wording when `initial` is a prefill, not an edit.
+  title?: string;
+  submitLabel?: string;
 }) {
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState<Category>("Food");
@@ -57,7 +60,7 @@ export function TransactionForm({
   };
 
   return (
-    <Dialog open={open} onClose={onClose} title={initial ? "Edit purchase" : "Add purchase"}>
+    <Dialog open={open} onClose={onClose} title={title ?? (initial ? "Edit purchase" : "Add purchase")}>
       <div className="space-y-3">
         <Input
           type="number" inputMode="decimal" min="0" step="0.01"
@@ -73,7 +76,7 @@ export function TransactionForm({
         <Input placeholder="Merchant" value={merchant} onChange={(e) => setMerchant(e.target.value)} />
         <Input placeholder="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
         <Button className="w-full" onClick={submit} disabled={saving || !amount}>
-          {saving ? "Saving…" : initial ? "Save changes" : "Add purchase"}
+          {saving ? "Saving…" : submitLabel ?? (initial ? "Save changes" : "Add purchase")}
         </Button>
       </div>
     </Dialog>

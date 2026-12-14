@@ -76,6 +76,25 @@ export default function DashboardPage() {
 
   const defaultGoal = goals.find((g) => g.id === semester?.default_goal_id) ?? null;
 
+  // A purchase the iOS Shortcut queued via /api/quick-add, shaped for the form.
+  const pending = wallet.pendingQuickAdd;
+  const pendingPrefill = useMemo<Transaction | null>(
+    () =>
+      pending && semester
+        ? {
+            id: "",
+            semester_id: semester.id,
+            amount: Number(pending.amount),
+            category: pending.category ?? "Miscellaneous",
+            merchant: pending.merchant,
+            notes: pending.notes,
+            occurred_on: pending.occurred_on,
+            created_at: "",
+          }
+        : null,
+    [pending, semester]
+  );
+
   if (loading) return <AppShell><Loading /></AppShell>;
   if (!semester) return <AppShell><Onboarding wallet={wallet} /></AppShell>;
 
@@ -192,6 +211,14 @@ export default function DashboardPage() {
         </Card>
       )}
 
+      <TransactionForm
+        open={pendingPrefill !== null && !formOpen && editing === null}
+        onClose={() => { if (pending) wallet.dismissPendingQuickAdd(pending.id); }}
+        initial={pendingPrefill}
+        title="Log purchase from Shortcut"
+        submitLabel="Add purchase"
+        onSubmit={async (v) => { if (pending) await wallet.savePendingQuickAdd(pending.id, v); }}
+      />
       <TransactionForm open={formOpen} onClose={() => setFormOpen(false)} onSubmit={wallet.addTransaction} />
       <TransactionForm
         open={editing !== null}
