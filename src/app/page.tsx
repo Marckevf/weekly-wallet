@@ -129,14 +129,9 @@ export default function DashboardPage() {
                 : `Week ${(week?.week_index ?? 0) + 1} of ${period.length_weeks}`}
           </p>
         </div>
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="ghost" onClick={() => setStartingNew(true)}>
-            <RotateCcw size={16} /> Start new period
-          </Button>
-          <Button onClick={() => setFormOpen(true)}>
-            <Plus size={16} /> Add purchase
-          </Button>
-        </div>
+        <Button onClick={() => setFormOpen(true)}>
+          <Plus size={16} /> Add purchase
+        </Button>
       </header>
 
       {d.status === "ended" && (
@@ -239,6 +234,16 @@ export default function DashboardPage() {
           </div>
         </Card>
       )}
+
+      {/* Deliberately last and low-key: ending a period is rare, so it
+          shouldn't sit next to "Add purchase" where it's easy to mis-tap. */}
+      <Button
+        variant="ghost"
+        className="mt-8 w-full border border-line bg-transparent py-3 text-ink-dim hover:bg-surface-2 hover:text-ink"
+        onClick={() => setStartingNew(true)}
+      >
+        <RotateCcw size={16} /> Start new period
+      </Button>
 
       <TransactionForm
         open={pendingPrefill !== null && !formOpen && editing === null && !startingNew}
