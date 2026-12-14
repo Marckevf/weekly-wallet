@@ -18,9 +18,9 @@ import {
   BurnRateChart, CategoryPieChart, GoalGrowthChart, WeeklySpendChart,
 } from "@/components/charts";
 import { useWallet } from "@/hooks/useWallet";
-import { burnRateSeries } from "@/lib/budget";
+import { burnRateSeries, capitalize, periodNoun } from "@/lib/budget";
 import { usd } from "@/lib/utils";
-import { CATEGORIES, type Category, type Transaction } from "@/lib/types";
+import { CATEGORIES, PERIOD_TYPE_LABELS, type Category, type Transaction } from "@/lib/types";
 import { format, parseISO } from "date-fns";
 
 export default function DashboardPage() {
@@ -28,7 +28,7 @@ export default function DashboardPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Transaction | null>(null);
 
-  const { semester, week, transactions, goals, contributions, derived, loading } = wallet;
+  const { period, week, transactions, goals, contributions, derived, loading } = wallet;
 
   const weekTxs = useMemo(() => {
     if (!week) return [];
@@ -70,20 +70,20 @@ export default function DashboardPage() {
   }, [contributions]);
 
   const burnChart = useMemo(
-    () => (semester ? burnRateSeries(semester, transactions) : []),
-    [semester, transactions]
+    () => (period ? burnRateSeries(period, transactions) : []),
+    [period, transactions]
   );
 
-  const defaultGoal = goals.find((g) => g.id === semester?.default_goal_id) ?? null;
+  const defaultGoal = goals.find((g) => g.id === period?.default_goal_id) ?? null;
 
   // A purchase the iOS Shortcut queued via /api/quick-add, shaped for the form.
   const pending = wallet.pendingQuickAdd;
   const pendingPrefill = useMemo<Transaction | null>(
     () =>
-      pending && semester
+      pending && period
         ? {
             id: "",
-            semester_id: semester.id,
+            period_id: period.id,
             amount: Number(pending.amount),
             category: pending.category ?? "Miscellaneous",
             merchant: pending.merchant,
@@ -92,27 +92,33 @@ export default function DashboardPage() {
             created_at: "",
           }
         : null,
-    [pending, semester]
+    [pending, period]
   );
 
   if (loading) return <AppShell><Loading /></AppShell>;
-  if (!semester) return <AppShell><Onboarding wallet={wallet} /></AppShell>;
+  if (!period) return <AppShell><Onboarding wallet={wallet} /></AppShell>;
 
   const d = derived!;
+  const noun = periodNoun(period.period_type);
   const nearLimit = d.weekBudget > 0 && d.spentThisWeek / d.weekBudget >= 0.8 && d.remainingThisWeek >= 0;
   const overBudget = d.remainingThisWeek < 0;
   // The shrink only lands if a later week exists to absorb it — on the final
   // week the overspend just goes unabsorbed, so don't promise otherwise.
   const shrinksNextWeek =
-    semester.rollover_overspend && (week?.week_index ?? 0) + 1 < semester.length_weeks;
+    period.rollover_overspend && (week?.week_index ?? 0) + 1 < period.length_weeks;
 
   return (
     <AppShell>
       <header className="mb-6 flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{semester.name}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {period.name}
+            <span className="ml-2 align-middle text-base font-medium text-ink-dim">
+              · {PERIOD_TYPE_LABELS[period.period_type]}
+            </span>
+          </h1>
           <p className="text-sm text-ink-dim">
-            Week {(week?.week_index ?? 0) + 1} of {semester.length_weeks}
+            Week {(week?.week_index ?? 0) + 1} of {period.length_weeks}
           </p>
         </div>
         <Button onClick={() => setFormOpen(true)}>
@@ -130,21 +136,21 @@ export default function DashboardPage() {
           {overBudget
             ? shrinksNextWeek
               ? `You're ${usd(-d.remainingThisWeek)} over this week. Next week's budget will shrink by the same amount when this week closes.`
-              : `You're ${usd(-d.remainingThisWeek)} over this week. Overspend comes out of the semester total.`
+              : `You're ${usd(-d.remainingThisWeek)} over this week. Overspend comes out of the ${noun} total.`
             : `Heads up — you've used ${Math.round((d.spentThisWeek / d.weekBudget) * 100)}% of this week's budget.`}
         </div>
       )}
 
       {/* Top cards */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="Weekly budget" value={usd(d.weekBudget)} sub={`${usd(semester.total_budget)} ÷ ${semester.length_weeks} weeks`} />
+        <StatCard label="Weekly budget" value={usd(d.weekBudget)} sub={`${usd(period.total_budget)} ÷ ${period.length_weeks} weeks`} />
         <StatCard
           label="Remaining this week"
           value={usd(d.remainingThisWeek)}
           tone={overBudget ? "bad" : nearLimit ? "warn" : "good"}
           sub={`${usd(d.spentThisWeek)} spent`}
         />
-        <StatCard label="Semester remaining" value={usd(d.semesterRemaining)} sub={`of ${usd(semester.total_budget)}`} />
+        <StatCard label={`${capitalize(noun)} remaining`} value={usd(d.periodRemaining)} sub={`of ${usd(period.total_budget)}`} />
         <StatCard
           label={defaultGoal ? `${defaultGoal.emoji} ${defaultGoal.name}` : "Goal progress"}
           value={defaultGoal ? usd(Number(defaultGoal.current_amount)) : "—"}
@@ -192,7 +198,7 @@ export default function DashboardPage() {
           </div>
         </Card>
         <Card className="animate-rise">
-          <CardLabel>Semester burn rate</CardLabel>
+          <CardLabel>{capitalize(noun)} burn rate</CardLabel>
           <div className="mt-3"><BurnRateChart data={burnChart} /></div>
         </Card>
       </div>

@@ -1,5 +1,5 @@
 "use client";
-// Central data hook. Loads the active semester, ensures the current week
+// Central data hook. Loads the active period, ensures the current week
 // exists, runs the lazy weekly close + recurring expenses, and exposes
 // typed CRUD helpers. Pages consume this instead of talking to Supabase.
 
@@ -8,35 +8,67 @@ import { createClient } from "@/lib/supabase/client";
 import { iso, mondayOf, spentInWeek } from "@/lib/budget";
 import type {
   Category, Goal, GoalContribution, PendingQuickAdd, RecurringExpense,
-  Semester, Transaction, Week,
+  Period, PeriodType, Transaction, Week,
 } from "@/lib/types";
+
+// What the most recently ended period came to — shown on the "start a new
+// period" screen so ending one doesn't drop you onto a blank form.
+export interface PeriodSummary {
+  period: Period;
+  spent: number;
+  savedToGoals: number;
+}
 
 export interface WalletState {
   loading: boolean;
-  semester: Semester | null;
+  period: Period | null;
   week: Week | null;
   weeks: Week[];
   transactions: Transaction[];
   goals: Goal[];
   contributions: GoalContribution[];
   recurring: RecurringExpense[];
+  lastPeriod: PeriodSummary | null;   // only loaded when no period is active
 }
 
 export function useWallet() {
   const supabase = useMemo(() => createClient(), []);
   const [state, setState] = useState<WalletState>({
-    loading: true, semester: null, week: null, weeks: [],
+    loading: true, period: null, week: null, weeks: [],
     transactions: [], goals: [], contributions: [], recurring: [],
+    lastPeriod: null,
   });
 
-  const refresh = useCallback(async () => {
-    const { data: semesters } = await supabase
-      .from("semesters").select("*")
-      .eq("is_active", true).order("created_at", { ascending: false }).limit(1);
-    const semester = (semesters?.[0] as Semester) ?? null;
+  const loadLastPeriodSummary = useCallback(async (): Promise<PeriodSummary | null> => {
+    const { data: ended } = await supabase
+      .from("periods").select("*")
+      .eq("is_active", false).order("created_at", { ascending: false }).limit(1);
+    const period = (ended?.[0] as Period) ?? null;
+    if (!period) return null;
 
-    if (!semester) {
-      setState((s) => ({ ...s, loading: false, semester: null }));
+    const [txRes, wkRes] = await Promise.all([
+      supabase.from("transactions").select("amount").eq("period_id", period.id),
+      supabase.from("weeks").select("id").eq("period_id", period.id),
+    ]);
+    const weekIds = (wkRes.data ?? []).map((w) => w.id as string);
+    const { data: contribs } = weekIds.length
+      ? await supabase.from("goal_contributions").select("amount").in("week_id", weekIds)
+      : { data: [] };
+
+    const sum = (rows: { amount: number }[] | null) =>
+      (rows ?? []).reduce((s, r) => s + Number(r.amount), 0);
+    return { period, spent: sum(txRes.data), savedToGoals: sum(contribs) };
+  }, [supabase]);
+
+  const refresh = useCallback(async () => {
+    const { data: periods } = await supabase
+      .from("periods").select("*")
+      .eq("is_active", true).order("created_at", { ascending: false }).limit(1);
+    const period = (periods?.[0] as Period) ?? null;
+
+    if (!period) {
+      const lastPeriod = await loadLastPeriodSummary();
+      setState((s) => ({ ...s, loading: false, period: null, lastPeriod }));
       return;
     }
 
@@ -45,31 +77,32 @@ export function useWallet() {
     await supabase.rpc("apply_recurring");
     await supabase.rpc("close_due_weeks");
     const { data: week } = await supabase.rpc("ensure_current_week", {
-      p_semester: semester.id, p_date: iso(new Date()),
+      p_period: period.id, p_date: iso(new Date()),
     });
 
     const [txRes, wkRes, goalRes, contribRes, recRes] = await Promise.all([
       supabase.from("transactions").select("*")
-        .eq("semester_id", semester.id).order("occurred_on", { ascending: false })
+        .eq("period_id", period.id).order("occurred_on", { ascending: false })
         .order("created_at", { ascending: false }),
       supabase.from("weeks").select("*")
-        .eq("semester_id", semester.id).order("week_index"),
+        .eq("period_id", period.id).order("week_index"),
       supabase.from("goals").select("*").order("created_at"),
       supabase.from("goal_contributions").select("*").order("created_at"),
-      supabase.from("recurring_expenses").select("*").eq("semester_id", semester.id),
+      supabase.from("recurring_expenses").select("*").eq("period_id", period.id),
     ]);
 
     setState({
       loading: false,
-      semester,
+      period,
       week: (week as Week) ?? null,
       weeks: (wkRes.data as Week[]) ?? [],
       transactions: (txRes.data as Transaction[]) ?? [],
       goals: (goalRes.data as Goal[]) ?? [],
       contributions: (contribRes.data as GoalContribution[]) ?? [],
       recurring: (recRes.data as RecurringExpense[]) ?? [],
+      lastPeriod: null,
     });
-  }, [supabase]);
+  }, [supabase, loadLastPeriodSummary]);
 
   useEffect(() => { refresh(); }, [refresh]);
 
@@ -96,16 +129,16 @@ export function useWallet() {
 
   // ---------- derived ----------
   const derived = useMemo(() => {
-    const { semester, week, transactions } = state;
-    if (!semester) return null;
+    const { period, week, transactions } = state;
+    if (!period) return null;
     const spentThisWeek = week ? spentInWeek(transactions, week) : 0;
-    const weekBudget = week?.budget ?? semester.total_budget / semester.length_weeks;
+    const weekBudget = week?.budget ?? period.total_budget / period.length_weeks;
     const totalSpent = transactions.reduce((s, t) => s + Number(t.amount), 0);
     return {
       weekBudget,
       spentThisWeek,
       remainingThisWeek: weekBudget - spentThisWeek,
-      semesterRemaining: semester.total_budget - totalSpent,
+      periodRemaining: period.total_budget - totalSpent,
       weekStart: week ? week.start_date : iso(mondayOf(new Date())),
     };
   }, [state]);
@@ -114,23 +147,23 @@ export function useWallet() {
   // otherwise. Called after any transaction change so goal balances stay
   // accurate even for backdated purchases.
   const reconcileIfClosed = useCallback(async (occurredOn: string) => {
-    if (!state.semester) return;
+    if (!state.period) return;
     await supabase.rpc("reconcile_week_for_date", {
-      p_semester: state.semester.id,
+      p_period: state.period.id,
       p_date: occurredOn,
     });
-  }, [state.semester, supabase]);
+  }, [state.period, supabase]);
 
   // ---------- mutations ----------
   const addTransaction = useCallback(async (t: {
     amount: number; category: Category; merchant: string;
     notes: string; occurred_on: string;
   }) => {
-    const { semester } = state;
-    if (!semester) return;
+    const { period } = state;
+    if (!period) return;
     const { data: { user } } = await supabase.auth.getUser();
     await supabase.from("transactions").insert({
-      ...t, user_id: user!.id, semester_id: semester.id,
+      ...t, user_id: user!.id, period_id: period.id,
     });
     await reconcileIfClosed(t.occurred_on);
     await refresh();
@@ -162,11 +195,11 @@ export function useWallet() {
   }, [supabase, refresh]);
 
   const setDefaultGoal = useCallback(async (goalId: string) => {
-    if (!state.semester) return;
-    await supabase.from("semesters")
-      .update({ default_goal_id: goalId }).eq("id", state.semester.id);
+    if (!state.period) return;
+    await supabase.from("periods")
+      .update({ default_goal_id: goalId }).eq("id", state.period.id);
     await refresh();
-  }, [state.semester, supabase, refresh]);
+  }, [state.period, supabase, refresh]);
 
   const updateGoal = useCallback(async (id: string, patch: {
     name?: string; emoji?: string; target_amount?: number; current_amount?: number;
@@ -176,29 +209,30 @@ export function useWallet() {
   }, [supabase, refresh]);
 
   const deleteGoal = useCallback(async (id: string) => {
-    // If this goal was the semester's default, clear it first
-    if (state.semester?.default_goal_id === id) {
-      await supabase.from("semesters")
-        .update({ default_goal_id: null }).eq("id", state.semester.id);
+    // If this goal was the period's default, clear it first
+    if (state.period?.default_goal_id === id) {
+      await supabase.from("periods")
+        .update({ default_goal_id: null }).eq("id", state.period.id);
     }
     await supabase.from("goals").delete().eq("id", id);
     await refresh();
-  }, [state.semester, supabase, refresh]);
+  }, [state.period, supabase, refresh]);
 
-  const createSemester = useCallback(async (s: {
-    name: string; total_budget: number; start_date: string; length_weeks: number;
+  const createPeriod = useCallback(async (s: {
+    name: string; period_type: PeriodType; total_budget: number;
+    start_date: string; length_weeks: number;
   }) => {
     const { data: { user } } = await supabase.auth.getUser();
-    await supabase.from("semesters").update({ is_active: false }).eq("is_active", true);
-    await supabase.from("semesters").insert({ ...s, user_id: user!.id, is_active: true });
+    await supabase.from("periods").update({ is_active: false }).eq("is_active", true);
+    await supabase.from("periods").insert({ ...s, user_id: user!.id, is_active: true });
     await refresh();
   }, [supabase, refresh]);
 
-  const updateSemester = useCallback(async (patch: Partial<Semester>) => {
-    if (!state.semester) return;
-    await supabase.from("semesters").update(patch).eq("id", state.semester.id);
+  const updatePeriod = useCallback(async (patch: Partial<Period>) => {
+    if (!state.period) return;
+    await supabase.from("periods").update(patch).eq("id", state.period.id);
     await refresh();
-  }, [state.semester, supabase, refresh]);
+  }, [state.period, supabase, refresh]);
 
   const updateWeekBudget = useCallback(async (weekId: string, budget: number) => {
     await supabase.from("weeks").update({ budget }).eq("id", weekId);
@@ -212,13 +246,13 @@ export function useWallet() {
   const addRecurring = useCallback(async (r: {
     name: string; amount: number; category: Category; day_of_week: number;
   }) => {
-    if (!state.semester) return;
+    if (!state.period) return;
     const { data: { user } } = await supabase.auth.getUser();
     await supabase.from("recurring_expenses").insert({
-      ...r, user_id: user!.id, semester_id: state.semester.id,
+      ...r, user_id: user!.id, period_id: state.period.id,
     });
     await refresh();
-  }, [state.semester, supabase, refresh]);
+  }, [state.period, supabase, refresh]);
 
   const toggleRecurring = useCallback(async (id: string, active: boolean) => {
     await supabase.from("recurring_expenses").update({ active }).eq("id", id);
@@ -265,28 +299,28 @@ export function useWallet() {
     await supabase.from("quick_add_tokens").delete().eq("user_id", user!.id);
   }, [supabase]);
 
-  // Ends the current semester (keeps history) so a new one can start.
-  const endSemester = useCallback(async () => {
-    if (!state.semester) return;
-    await supabase.from("semesters").update({ is_active: false }).eq("id", state.semester.id);
+  // Ends the current period (keeps history) so a new one can start.
+  const endPeriod = useCallback(async () => {
+    if (!state.period) return;
+    await supabase.from("periods").update({ is_active: false }).eq("id", state.period.id);
     await refresh();
-  }, [state.semester, supabase, refresh]);
+  }, [state.period, supabase, refresh]);
 
-  // Nuclear option: deletes the semester and every row that cascades from it
-  // (weeks, transactions, contributions, recurring). Kept separate from endSemester
+  // Nuclear option: deletes the period and every row that cascades from it
+  // (weeks, transactions, contributions, recurring). Kept separate from endPeriod
   // so it can never happen by accident.
-  const deleteSemester = useCallback(async () => {
-    if (!state.semester) return;
-    await supabase.from("semesters").delete().eq("id", state.semester.id);
+  const deletePeriod = useCallback(async () => {
+    if (!state.period) return;
+    await supabase.from("periods").delete().eq("id", state.period.id);
     await refresh();
-  }, [state.semester, supabase, refresh]);
+  }, [state.period, supabase, refresh]);
 
   return {
     ...state, derived, refresh,
     addTransaction, deleteTransaction, updateTransaction,
     addGoal, updateGoal, deleteGoal, setDefaultGoal,
-    createSemester, updateSemester, updateWeekBudget,
-    endSemester, deleteSemester,
+    createPeriod, updatePeriod, updateWeekBudget,
+    endPeriod, deletePeriod,
     addRecurring, toggleRecurring, deleteRecurring,
     pendingQuickAdd: pendingQuickAdd?.id === dismissedQuickAddId ? null : pendingQuickAdd,
     savePendingQuickAdd, dismissPendingQuickAdd,

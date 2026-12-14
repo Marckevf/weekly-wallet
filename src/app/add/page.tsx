@@ -39,7 +39,7 @@ function QuickAddInner() {
   const [prefill, setPrefill] = useState<Transaction | null>(null);
 
   useEffect(() => {
-    if (!wallet.semester) return;
+    if (!wallet.period) return;
     const amount = parseFloat(params.get("amount") ?? "");
     const categoryRaw = params.get("category") ?? "";
     const category: Category = (CATEGORIES as readonly string[]).includes(categoryRaw)
@@ -47,7 +47,7 @@ function QuickAddInner() {
       : "Miscellaneous";
     setPrefill({
       id: "",
-      semester_id: wallet.semester.id,
+      period_id: wallet.period.id,
       amount: isNaN(amount) ? 0 : amount,
       category,
       merchant: params.get("merchant") ?? "",
@@ -55,12 +55,12 @@ function QuickAddInner() {
       occurred_on: params.get("date") ?? iso(new Date()),
       created_at: "",
     });
-  }, [wallet.semester, params]);
+  }, [wallet.period, params]);
 
   // iOS strips query params from the webapp:// scheme but keeps the hash, so
   // the Shortcut sends #amount=6.50 instead. Hash values override the query.
   useEffect(() => {
-    if (!wallet.semester) return;
+    if (!wallet.period) return;
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
     setPrefill((prev) => {
       if (!prev) return prev;
@@ -79,13 +79,13 @@ function QuickAddInner() {
       if (date) next.occurred_on = date;
       return next;
     });
-  }, [wallet.semester, params]);
+  }, [wallet.period, params]);
 
   if (wallet.loading) return <AppShell><Loading /></AppShell>;
-  if (!wallet.semester) {
+  if (!wallet.period) {
     return (
       <AppShell>
-        <p className="text-sm text-ink-dim">Set up a semester on the dashboard first.</p>
+        <p className="text-sm text-ink-dim">Set up a budget period on the dashboard first.</p>
       </AppShell>
     );
   }

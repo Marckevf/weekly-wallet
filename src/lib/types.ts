@@ -15,21 +15,35 @@ export const CATEGORY_COLORS: Record<Category, string> = {
   Miscellaneous: "#98989D",
 };
 
-export interface Semester {
+// A budget period: a semester, a break, a summer, or anything custom. The
+// type only drives presets and wording — the budget math is identical.
+export const PERIOD_TYPES = ["semester", "break", "summer", "custom"] as const;
+export type PeriodType = (typeof PERIOD_TYPES)[number];
+
+export const PERIOD_TYPE_LABELS: Record<PeriodType, string> = {
+  semester: "Semester",
+  break: "Break",
+  summer: "Summer",
+  custom: "Custom",
+};
+
+export interface Period {
   id: string;
   user_id: string;
   name: string;
+  period_type: PeriodType;
   total_budget: number;
   start_date: string;
   length_weeks: number;
   default_goal_id: string | null;
   is_active: boolean;
   rollover_overspend: boolean;
+  created_at: string;
 }
 
 export interface Week {
   id: string;
-  semester_id: string;
+  period_id: string;
   week_index: number;
   start_date: string;
   end_date: string;
@@ -41,7 +55,7 @@ export interface Week {
 
 export interface Transaction {
   id: string;
-  semester_id: string;
+  period_id: string;
   amount: number;
   category: Category;
   merchant: string;
@@ -62,6 +76,7 @@ export interface Goal {
 export interface GoalContribution {
   id: string;
   goal_id: string;
+  week_id: string | null;
   amount: number;
   source: string;
   created_at: string;
@@ -69,7 +84,7 @@ export interface GoalContribution {
 
 export interface RecurringExpense {
   id: string;
-  semester_id: string;
+  period_id: string;
   name: string;
   amount: number;
   category: Category;

@@ -1,5 +1,5 @@
 "use client";
-// Statistics: averages, streaks, savings — plus monthly & semester report cards.
+// Statistics: averages, streaks, savings — plus monthly & per-period report cards.
 
 import { useMemo } from "react";
 import { AppShell } from "@/components/AppShell";
@@ -10,6 +10,7 @@ import { CategoryBadge } from "@/components/CategoryBadge";
 import { useWallet } from "@/hooks/useWallet";
 import { useStats } from "@/hooks/useStats";
 import { usd } from "@/lib/utils";
+import { capitalize, periodNoun } from "@/lib/budget";
 import { format, parseISO } from "date-fns";
 import type { Category } from "@/lib/types";
 
@@ -83,12 +84,12 @@ export default function StatsPage() {
               <p className="py-6 text-center text-sm text-ink-dim">Nothing to show yet.</p>
             )}
           </ul>
-          {wallet.semester && (
+          {wallet.period && (
             <div className="mt-4 rounded-xl bg-surface-2 p-4 text-sm">
-              <p className="font-semibold">Semester report</p>
+              <p className="font-semibold">{capitalize(periodNoun(wallet.period.period_type))} report</p>
               <div className="tnum mt-2 grid grid-cols-2 gap-y-1 text-ink-dim">
                 <span>Spent</span><span className="text-right text-ink">{usd(totalSpent)}</span>
-                <span>Remaining</span><span className="text-right text-ink">{usd(wallet.semester.total_budget - totalSpent)}</span>
+                <span>Remaining</span><span className="text-right text-ink">{usd(wallet.period.total_budget - totalSpent)}</span>
                 <span>Saved to goals</span><span className="text-right text-accent">{usd(stats.savedByUnderBudget)}</span>
               </div>
             </div>

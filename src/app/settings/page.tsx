@@ -1,8 +1,9 @@
 "use client";
-// Semester settings (budget, length), custom weekly budgets, recurring expenses,
+// Period settings (name, type, budget, length), custom weekly budgets, recurring expenses,
 // and the quick-add token for the iOS Shortcut.
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Check, Copy, Plus } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Loading } from "@/components/Loading";
@@ -11,14 +12,20 @@ import { Card, CardLabel } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { useWallet } from "@/hooks/useWallet";
 import { usd } from "@/lib/utils";
-import { CATEGORIES, type Category } from "@/lib/types";
+import { capitalize, periodNoun } from "@/lib/budget";
+import {
+  CATEGORIES, PERIOD_TYPES, PERIOD_TYPE_LABELS, type Category, type PeriodType,
+} from "@/lib/types";
 
 const DOW = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export default function SettingsPage() {
   const wallet = useWallet();
-  const { semester } = wallet;
+  const router = useRouter();
+  const { period } = wallet;
 
+  const [periodName, setPeriodName] = useState<string | null>(null);
+  const [periodType, setPeriodType] = useState<PeriodType | null>(null);
   const [budget, setBudget] = useState<string | null>(null);
   const [weeks, setWeeks] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -43,12 +50,16 @@ export default function SettingsPage() {
   }, [getQuickAddToken]);
 
   if (wallet.loading) return <AppShell><Loading /></AppShell>;
-  if (!semester) return <AppShell><p className="text-sm text-ink-dim">Set up a semester on the dashboard first.</p></AppShell>;
+  if (!period) return <AppShell><p className="text-sm text-ink-dim">Set up a budget period on the dashboard first.</p></AppShell>;
 
-  const saveSemester = async () => {
-    await wallet.updateSemester({
-      total_budget: budget !== null ? parseFloat(budget) : semester.total_budget,
-      length_weeks: weeks !== null ? parseInt(weeks) : semester.length_weeks,
+  const noun = periodNoun(period.period_type);
+
+  const savePeriod = async () => {
+    await wallet.updatePeriod({
+      name: periodName?.trim() || period.name,
+      period_type: periodType ?? period.period_type,
+      total_budget: budget !== null ? parseFloat(budget) : period.total_budget,
+      length_weeks: weeks !== null ? parseInt(weeks) : period.length_weeks,
     });
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
@@ -94,13 +105,33 @@ export default function SettingsPage() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="animate-rise">
-          <CardLabel>Semester</CardLabel>
+          <CardLabel>{capitalize(noun)}</CardLabel>
           <div className="mt-3 space-y-3">
+            <div className="grid grid-cols-[1fr_130px] gap-3">
+              <label className="block text-xs text-ink-dim">
+                Name
+                <Input
+                  className="mt-1"
+                  value={periodName ?? period.name}
+                  onChange={(e) => setPeriodName(e.target.value)}
+                />
+              </label>
+              <label className="block text-xs text-ink-dim">
+                Type
+                <Select
+                  className="mt-1"
+                  value={periodType ?? period.period_type}
+                  onChange={(e) => setPeriodType(e.target.value as PeriodType)}
+                >
+                  {PERIOD_TYPES.map((t) => <option key={t} value={t}>{PERIOD_TYPE_LABELS[t]}</option>)}
+                </Select>
+              </label>
+            </div>
             <label className="block text-xs text-ink-dim">
               Total budget
               <Input
                 className="mt-1" type="number" min="1" step="0.01"
-                value={budget ?? String(semester.total_budget)}
+                value={budget ?? String(period.total_budget)}
                 onChange={(e) => setBudget(e.target.value)}
               />
             </label>
@@ -108,7 +139,7 @@ export default function SettingsPage() {
               Length in weeks
               <Input
                 className="mt-1" type="number" min="1" max="52"
-                value={weeks ?? String(semester.length_weeks)}
+                value={weeks ?? String(period.length_weeks)}
                 onChange={(e) => setWeeks(e.target.value)}
               />
             </label>
@@ -116,13 +147,13 @@ export default function SettingsPage() {
               New weekly budget:{" "}
               <span className="tnum font-semibold text-ink">
                 {usd(
-                  (budget !== null ? parseFloat(budget) || 0 : semester.total_budget) /
-                  (weeks !== null ? parseInt(weeks) || 1 : semester.length_weeks)
+                  (budget !== null ? parseFloat(budget) || 0 : period.total_budget) /
+                  (weeks !== null ? parseInt(weeks) || 1 : period.length_weeks)
                 )}
               </span>{" "}
               — applies to weeks that haven't started yet.
             </p>
-            <Button onClick={saveSemester}>{saved ? "Saved" : "Save changes"}</Button>
+            <Button onClick={savePeriod}>{saved ? "Saved" : "Save changes"}</Button>
           </div>
         </Card>
 
@@ -136,22 +167,22 @@ export default function SettingsPage() {
             <div>
               <p className="text-sm font-medium">Roll overspend forward</p>
               <p className="text-xs text-ink-dim">
-                {semester.rollover_overspend
+                {period.rollover_overspend
                   ? "On — a $30 overspend means next week starts at $70."
                   : "Off — every week starts at the full weekly budget."}
               </p>
             </div>
             <button
               role="switch"
-              aria-checked={semester.rollover_overspend}
-              onClick={() => wallet.updateSemester({ rollover_overspend: !semester.rollover_overspend })}
+              aria-checked={period.rollover_overspend}
+              onClick={() => wallet.updatePeriod({ rollover_overspend: !period.rollover_overspend })}
               className={`relative h-7 w-12 rounded-full transition-colors ${
-                semester.rollover_overspend ? "bg-accent" : "bg-line"
+                period.rollover_overspend ? "bg-accent" : "bg-line"
               }`}
             >
               <span
                 className={`absolute top-0.5 h-6 w-6 rounded-full bg-white transition-transform ${
-                  semester.rollover_overspend ? "translate-x-5" : "translate-x-0.5"
+                  period.rollover_overspend ? "translate-x-5" : "translate-x-0.5"
                 }`}
               />
             </button>
@@ -266,29 +297,31 @@ export default function SettingsPage() {
         <Card className="animate-rise lg:col-span-2">
           <CardLabel>Danger zone</CardLabel>
           <p className="mt-1 text-xs text-ink-dim">
-            End the semester to keep everything as history and start a new one from the dashboard.
-            Delete wipes this semester and every transaction, week, and recurring expense inside it.
+            End this {noun} to keep everything as history and pick what comes next.
+            Delete wipes this {noun} and every transaction, week, and recurring expense inside it.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button
               variant="ghost"
               onClick={async () => {
-                if (confirm("End this semester? You can start a new one from the dashboard.")) {
-                  await wallet.endSemester();
+                if (confirm(`End ${period.name}? You'll get a summary and can start the next one.`)) {
+                  await wallet.endPeriod();
+                  router.push("/");
                 }
               }}
             >
-              End semester
+              End {noun}
             </Button>
             <Button
               variant="danger"
               onClick={async () => {
-                if (confirm("Permanently delete this semester and all its data? This cannot be undone.")) {
-                  await wallet.deleteSemester();
+                if (confirm(`Permanently delete ${period.name} and all its data? This cannot be undone.`)) {
+                  await wallet.deletePeriod();
+                  router.push("/");
                 }
               }}
             >
-              Delete semester
+              Delete {noun}
             </Button>
           </div>
         </Card>

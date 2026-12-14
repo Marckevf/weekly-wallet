@@ -1,5 +1,5 @@
 "use client";
-// History — every week of the semester as a card. Closed weeks show what
+// History — every week of the period as a card. Closed weeks show what
 // happened; open weeks (past + current) let you drill in. Any edit made
 // from here calls reconcile so the goal balance stays honest.
 
@@ -15,6 +15,7 @@ import { TransactionList } from "@/components/TransactionList";
 import { TransactionForm } from "@/components/TransactionForm";
 import { useWallet } from "@/hooks/useWallet";
 import { cn, usd } from "@/lib/utils";
+import { periodNoun } from "@/lib/budget";
 import { format, parseISO } from "date-fns";
 import type { Transaction, Week } from "@/lib/types";
 
@@ -45,10 +46,10 @@ export default function HistoryPage() {
   }, [wallet.weeks, wallet.transactions]);
 
   if (wallet.loading) return <AppShell><Loading /></AppShell>;
-  if (!wallet.semester) {
+  if (!wallet.period) {
     return (
       <AppShell>
-        <p className="text-sm text-ink-dim">Set up a semester on the dashboard first.</p>
+        <p className="text-sm text-ink-dim">Set up a budget period on the dashboard first.</p>
       </AppShell>
     );
   }
@@ -66,7 +67,7 @@ export default function HistoryPage() {
       <header className="mb-6">
         <h1 className="text-2xl font-bold tracking-tight">History</h1>
         <p className="text-sm text-ink-dim">
-          Every week of the semester. Edit anything — closed weeks auto-reconcile with your goal.
+          Every week of this {periodNoun(wallet.period.period_type)}. Edit anything — closed weeks auto-reconcile with your goal.
         </p>
       </header>
 
@@ -166,7 +167,7 @@ export default function HistoryPage() {
           addingTo
             ? ({
                 id: "",
-                semester_id: addingTo.semester_id,
+                period_id: addingTo.period_id,
                 amount: 0,
                 category: "Miscellaneous",
                 merchant: "",

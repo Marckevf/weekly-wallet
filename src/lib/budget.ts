@@ -1,10 +1,10 @@
 import { addDays, differenceInCalendarDays, format, startOfWeek } from "date-fns";
-import type { Semester, Transaction, Week } from "./types";
+import type { Period, PeriodType, Transaction, Week } from "./types";
 
 /** Monday of the week containing d. */
 export const mondayOf = (d: Date) => startOfWeek(d, { weekStartsOn: 1 });
 
-export const weeklyBudget = (s: Semester) =>
+export const weeklyBudget = (s: Period) =>
   Math.round((s.total_budget / s.length_weeks) * 100) / 100;
 
 export const iso = (d: Date) => format(d, "yyyy-MM-dd");
@@ -16,14 +16,14 @@ export function spentInWeek(txs: Transaction[], week: Week): number {
     .reduce((sum, t) => sum + Number(t.amount), 0);
 }
 
-/** Semester budget minus everything spent so far. */
-export function semesterRemaining(s: Semester, txs: Transaction[]): number {
+/** Period budget minus everything spent so far. */
+export function periodRemaining(s: Period, txs: Transaction[]): number {
   const spent = txs.reduce((sum, t) => sum + Number(t.amount), 0);
   return s.total_budget - spent;
 }
 
 /** Straight-line pace: what remaining *should* be on each day if spend were even. */
-export function burnRateSeries(s: Semester, txs: Transaction[]) {
+export function burnRateSeries(s: Period, txs: Transaction[]) {
   const start = mondayOf(new Date(s.start_date));
   const totalDays = s.length_weeks * 7;
   const today = new Date();
@@ -68,3 +68,12 @@ export function estimateCompletion(
   const weeksLeft = (target - current) / perWeek;
   return format(addDays(new Date(), Math.ceil(weeksLeft * 7)), "MMM d, yyyy");
 }
+
+/**
+ * The word for a period in user-facing copy. Semesters keep "semester" since
+ * that's what the user picked; every other type reads cleaner as "period".
+ */
+export const periodNoun = (type: PeriodType | undefined) =>
+  type === "semester" ? "semester" : "period";
+
+export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

@@ -84,7 +84,7 @@ export default function GoalsPage() {
 
   if (wallet.loading) return <AppShell><Loading /></AppShell>;
 
-  const defaultId = wallet.semester?.default_goal_id;
+  const defaultId = wallet.period?.default_goal_id;
 
   return (
     <AppShell>
@@ -221,7 +221,7 @@ export default function GoalsPage() {
           <div className="space-y-4">
             <p className="text-sm text-ink-dim">
               This removes <span className="font-semibold text-ink">{confirmDelete.emoji} {confirmDelete.name}</span> and
-              its saved history. Weekly leftovers already added to it stay counted in your semester stats.
+              its saved history. Weekly leftovers already added to it stay counted in your stats.
             </p>
             <div className="flex gap-2">
               <Button variant="ghost" className="flex-1" onClick={() => setConfirmDelete(null)}>Cancel</Button>
