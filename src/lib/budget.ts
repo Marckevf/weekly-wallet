@@ -1,4 +1,4 @@
-import { addDays, differenceInCalendarDays, format, startOfWeek } from "date-fns";
+import { addDays, differenceInCalendarDays, format, parseISO, startOfWeek } from "date-fns";
 import type { Period, PeriodType, Transaction, Week } from "./types";
 
 /** Monday of the week containing d. */
@@ -15,6 +15,13 @@ export function spentInWeek(txs: Transaction[], week: Week): number {
     .filter((t) => t.occurred_on >= week.start_date && t.occurred_on <= week.end_date)
     .reduce((sum, t) => sum + Number(t.amount), 0);
 }
+
+/**
+ * Last day (a Sunday) of a period, matching how ensure_current_week() lays
+ * weeks out: week 0 starts on the Monday of the start date's week.
+ */
+export const periodEndDate = (p: Period) =>
+  iso(addDays(mondayOf(parseISO(p.start_date)), p.length_weeks * 7 - 1));
 
 /** Period budget minus everything spent so far. */
 export function periodRemaining(s: Period, txs: Transaction[]): number {

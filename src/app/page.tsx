@@ -3,15 +3,17 @@
 // and the four charts. Warns inline when spend passes 80% of the week.
 
 import { useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, RotateCcw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Loading } from "@/components/Loading";
 import { Onboarding } from "@/components/Onboarding";
+import { NewPeriodForm, PeriodSummaryCard } from "@/components/NewPeriod";
 import { StatCard } from "@/components/StatCard";
 import { WeeklyDial } from "@/components/WeeklyDial";
 import { TransactionForm } from "@/components/TransactionForm";
 import { TransactionList } from "@/components/TransactionList";
 import { Card, CardLabel } from "@/components/ui/card";
+import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -27,6 +29,7 @@ export default function DashboardPage() {
   const wallet = useWallet();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Transaction | null>(null);
+  const [startingNew, setStartingNew] = useState(false);
 
   const { period, week, transactions, goals, contributions, derived, loading } = wallet;
 
@@ -104,6 +107,7 @@ export default function DashboardPage() {
   const overBudget = d.remainingThisWeek < 0;
   // The shrink only lands if a later week exists to absorb it — on the final
   // week the overspend just goes unabsorbed, so don't promise otherwise.
+  const fmtDay = (day: string) => format(parseISO(day), "MMM d");
   const shrinksNextWeek =
     period.rollover_overspend && (week?.week_index ?? 0) + 1 < period.length_weeks;
 
@@ -118,13 +122,32 @@ export default function DashboardPage() {
             </span>
           </h1>
           <p className="text-sm text-ink-dim">
-            Week {(week?.week_index ?? 0) + 1} of {period.length_weeks}
+            {d.status === "ended"
+              ? `Ended ${fmtDay(d.endDate)}`
+              : d.status === "upcoming"
+                ? `Starts ${fmtDay(period.start_date)}`
+                : `Week ${(week?.week_index ?? 0) + 1} of ${period.length_weeks}`}
           </p>
         </div>
-        <Button onClick={() => setFormOpen(true)}>
-          <Plus size={16} /> Add purchase
-        </Button>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="ghost" onClick={() => setStartingNew(true)}>
+            <RotateCcw size={16} /> Start new period
+          </Button>
+          <Button onClick={() => setFormOpen(true)}>
+            <Plus size={16} /> Add purchase
+          </Button>
+        </div>
       </header>
+
+      {d.status === "ended" && (
+        <div
+          role="status"
+          className="mb-4 flex animate-rise flex-wrap items-center justify-between gap-3 rounded-xl bg-accent/10 px-4 py-3 text-sm"
+        >
+          <span>{period.name} ended on {fmtDay(d.endDate)}. Start your next period to keep tracking.</span>
+          <Button className="px-3 py-1.5 text-xs" onClick={() => setStartingNew(true)}>Start new period</Button>
+        </div>
+      )}
 
       {(nearLimit || overBudget) && (
         <div
@@ -218,13 +241,34 @@ export default function DashboardPage() {
       )}
 
       <TransactionForm
-        open={pendingPrefill !== null && !formOpen && editing === null}
+        open={pendingPrefill !== null && !formOpen && editing === null && !startingNew}
         onClose={() => { if (pending) wallet.dismissPendingQuickAdd(pending.id); }}
         initial={pendingPrefill}
         title="Log purchase from Shortcut"
         submitLabel="Add purchase"
         onSubmit={async (v) => { if (pending) await wallet.savePendingQuickAdd(pending.id, v); }}
       />
+      {/* Nothing changes until the form is submitted — closing keeps this period running. */}
+      <Dialog
+        open={startingNew}
+        onClose={() => setStartingNew(false)}
+        title="Start a new period"
+        className="max-h-[90vh] overflow-y-auto"
+      >
+        <PeriodSummaryCard summary={d.summary} heading="Wrapping up" />
+        <p className="mb-5 mt-3 text-xs text-ink-dim">
+          Starting the next period ends {period.name}. Its purchases and weeks stay in your
+          history, and active recurring expenses carry over.
+        </p>
+        <NewPeriodForm
+          submitLabel={`End ${period.name} & start`}
+          onCreate={async (v) => {
+            await wallet.createPeriod(v);
+            setStartingNew(false);
+          }}
+        />
+      </Dialog>
+
       <TransactionForm open={formOpen} onClose={() => setFormOpen(false)} onSubmit={wallet.addTransaction} />
       <TransactionForm
         open={editing !== null}

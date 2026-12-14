@@ -12,7 +12,7 @@ import { Card, CardLabel } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { useWallet } from "@/hooks/useWallet";
 import { usd } from "@/lib/utils";
-import { capitalize, periodNoun } from "@/lib/budget";
+import { capitalize, iso, periodEndDate, periodNoun } from "@/lib/budget";
 import {
   CATEGORIES, PERIOD_TYPES, PERIOD_TYPE_LABELS, type Category, type PeriodType,
 } from "@/lib/types";
@@ -55,6 +55,16 @@ export default function SettingsPage() {
   const noun = periodNoun(period.period_type);
 
   const savePeriod = async () => {
+    const newWeeks = weeks !== null ? parseInt(weeks) : period.length_weeks;
+    // Shortening a period so today falls past its end effectively ends it.
+    if (
+      newWeeks < period.length_weeks &&
+      periodEndDate({ ...period, length_weeks: newWeeks }) < iso(new Date()) &&
+      !confirm(
+        `${newWeeks} week${newWeeks === 1 ? "" : "s"} would end ${period.name} before today. ` +
+        `To start a break or a new term, use Start new period on the dashboard instead. Save anyway?`
+      )
+    ) return;
     await wallet.updatePeriod({
       name: periodName?.trim() || period.name,
       period_type: periodType ?? period.period_type,
@@ -106,6 +116,10 @@ export default function SettingsPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="animate-rise">
           <CardLabel>{capitalize(noun)}</CardLabel>
+          <p className="mt-1 text-xs text-ink-dim">
+            Edits change this {noun}, purchases and all. Starting a break or a new term?
+            Use <span className="font-medium text-ink">Start new period</span> on the dashboard.
+          </p>
           <div className="mt-3 space-y-3">
             <div className="grid grid-cols-[1fr_130px] gap-3">
               <label className="block text-xs text-ink-dim">
@@ -297,21 +311,10 @@ export default function SettingsPage() {
         <Card className="animate-rise lg:col-span-2">
           <CardLabel>Danger zone</CardLabel>
           <p className="mt-1 text-xs text-ink-dim">
-            End this {noun} to keep everything as history and pick what comes next.
             Delete wipes this {noun} and every transaction, week, and recurring expense inside it.
+            To finish it and keep the history, use Start new period on the dashboard.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button
-              variant="ghost"
-              onClick={async () => {
-                if (confirm(`End ${period.name}? You'll get a summary and can start the next one.`)) {
-                  await wallet.endPeriod();
-                  router.push("/");
-                }
-              }}
-            >
-              End {noun}
-            </Button>
             <Button
               variant="danger"
               onClick={async () => {

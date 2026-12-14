@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { iso, mondayOf, spentInWeek } from "@/lib/budget";
+import { iso, mondayOf, periodEndDate, spentInWeek } from "@/lib/budget";
 import type {
   Category, Goal, GoalContribution, PendingQuickAdd, RecurringExpense,
   Period, PeriodType, Transaction, Week,
@@ -120,26 +120,46 @@ export function useWallet() {
 
   useEffect(() => {
     checkPendingQuickAdd();
+    // Full refresh too: a resumed PWA can be days stale, and logging into a
+    // period another device has since ended would file purchases wrongly.
     const onVisible = () => {
-      if (document.visibilityState === "visible") checkPendingQuickAdd();
+      if (document.visibilityState === "visible") {
+        refresh();
+        checkPendingQuickAdd();
+      }
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [checkPendingQuickAdd]);
+  }, [checkPendingQuickAdd, refresh]);
 
   // ---------- derived ----------
   const derived = useMemo(() => {
-    const { period, week, transactions } = state;
+    const { period, week, weeks, transactions, contributions } = state;
     if (!period) return null;
     const spentThisWeek = week ? spentInWeek(transactions, week) : 0;
     const weekBudget = week?.budget ?? period.total_budget / period.length_weeks;
     const totalSpent = transactions.reduce((s, t) => s + Number(t.amount), 0);
+    const today = iso(new Date());
+    const endDate = periodEndDate(period);
+    const weekIds = new Set(weeks.map((w) => w.id));
     return {
       weekBudget,
       spentThisWeek,
       remainingThisWeek: weekBudget - spentThisWeek,
       periodRemaining: period.total_budget - totalSpent,
       weekStart: week ? week.start_date : iso(mondayOf(new Date())),
+      // ensure_current_week() returns nothing when today is outside the
+      // period, so `week` alone can't tell "ended" from "not started".
+      status: (today < period.start_date ? "upcoming" : today > endDate ? "ended" : "active") as
+        "upcoming" | "active" | "ended",
+      endDate,
+      summary: {
+        period,
+        spent: totalSpent,
+        savedToGoals: contributions
+          .filter((c) => c.week_id && weekIds.has(c.week_id))
+          .reduce((s, c) => s + Number(c.amount), 0),
+      } satisfies PeriodSummary,
     };
   }, [state]);
 
@@ -218,13 +238,22 @@ export function useWallet() {
     await refresh();
   }, [state.period, supabase, refresh]);
 
+  // Ends whatever period is active and starts this one in a single database
+  // transaction (create_period in period-transition-fix.sql), so there's never
+  // a moment with zero or two active periods. Active recurring expenses move
+  // to the new period. Throws so the form can show the failure.
   const createPeriod = useCallback(async (s: {
     name: string; period_type: PeriodType; total_budget: number;
     start_date: string; length_weeks: number;
   }) => {
-    const { data: { user } } = await supabase.auth.getUser();
-    await supabase.from("periods").update({ is_active: false }).eq("is_active", true);
-    await supabase.from("periods").insert({ ...s, user_id: user!.id, is_active: true });
+    const { error } = await supabase.rpc("create_period", {
+      p_name: s.name,
+      p_period_type: s.period_type,
+      p_total_budget: s.total_budget,
+      p_start_date: s.start_date,
+      p_length_weeks: s.length_weeks,
+    });
+    if (error) throw error;
     await refresh();
   }, [supabase, refresh]);
 
@@ -299,16 +328,9 @@ export function useWallet() {
     await supabase.from("quick_add_tokens").delete().eq("user_id", user!.id);
   }, [supabase]);
 
-  // Ends the current period (keeps history) so a new one can start.
-  const endPeriod = useCallback(async () => {
-    if (!state.period) return;
-    await supabase.from("periods").update({ is_active: false }).eq("id", state.period.id);
-    await refresh();
-  }, [state.period, supabase, refresh]);
-
   // Nuclear option: deletes the period and every row that cascades from it
-  // (weeks, transactions, contributions, recurring). Kept separate from endPeriod
-  // so it can never happen by accident.
+  // (weeks, transactions, contributions, recurring). Ending a period happens
+  // through createPeriod; this is only reachable from Settings → Danger zone.
   const deletePeriod = useCallback(async () => {
     if (!state.period) return;
     await supabase.from("periods").delete().eq("id", state.period.id);
@@ -320,7 +342,7 @@ export function useWallet() {
     addTransaction, deleteTransaction, updateTransaction,
     addGoal, updateGoal, deleteGoal, setDefaultGoal,
     createPeriod, updatePeriod, updateWeekBudget,
-    endPeriod, deletePeriod,
+    deletePeriod,
     addRecurring, toggleRecurring, deleteRecurring,
     pendingQuickAdd: pendingQuickAdd?.id === dismissedQuickAddId ? null : pendingQuickAdd,
     savePendingQuickAdd, dismissPendingQuickAdd,
