@@ -9,6 +9,9 @@
 //   &merchant=Starbucks
 //   &notes=morning
 //   &date=2026-09-18   (defaults to today)
+//
+// The same params are also read from the hash (#amount=6.50&...), which
+// override the query string — iOS drops the query on the webapp:// scheme.
 
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -51,6 +54,30 @@ function QuickAddInner() {
       notes: params.get("notes") ?? "",
       occurred_on: params.get("date") ?? iso(new Date()),
       created_at: "",
+    });
+  }, [wallet.semester, params]);
+
+  // iOS strips query params from the webapp:// scheme but keeps the hash, so
+  // the Shortcut sends #amount=6.50 instead. Hash values override the query.
+  useEffect(() => {
+    if (!wallet.semester) return;
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    setPrefill((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev };
+      const amount = parseFloat(hash.get("amount") ?? "");
+      if (!isNaN(amount)) next.amount = amount;
+      const categoryRaw = hash.get("category");
+      if (categoryRaw && (CATEGORIES as readonly string[]).includes(categoryRaw)) {
+        next.category = categoryRaw as Category;
+      }
+      const merchant = hash.get("merchant");
+      if (merchant) next.merchant = merchant;
+      const notes = hash.get("notes");
+      if (notes) next.notes = notes;
+      const date = hash.get("date");
+      if (date) next.occurred_on = date;
+      return next;
     });
   }, [wallet.semester, params]);
 
